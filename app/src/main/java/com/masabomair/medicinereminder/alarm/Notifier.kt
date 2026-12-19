@@ -15,7 +15,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.masabomair.medicinereminder.MainActivity
+import com.masabomair.medicinereminder.AlarmActivity
 import com.masabomair.medicinereminder.R
 
 object Notifier {
@@ -58,9 +58,11 @@ object Notifier {
         createChannel(context)
         val id = r.notificationId
 
+        // Tapping the notification, or the phone being locked, opens the full-screen popup.
         val open = PendingIntent.getActivity(
             context, id,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(context, AlarmActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val taken = actionIntent(context, r, ActionReceiver.ACTION_TAKEN)
@@ -77,6 +79,7 @@ object Notifier {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(open)
+            .setFullScreenIntent(open, true)
             .addAction(0, "Taken", taken)
             .addAction(0, "Snooze $SNOOZE_MINUTES min", snooze)
             .build()

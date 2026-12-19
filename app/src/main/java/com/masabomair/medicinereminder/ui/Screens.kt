@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.masabomair.medicinereminder.alarm.Reminder
 import com.masabomair.medicinereminder.data.Medicine
 import java.time.LocalTime
 import java.util.Locale
@@ -145,6 +146,11 @@ fun ListScreen(
     versionLabel: String,
     onTest: () -> Unit,
     onCheckUpdates: () -> Unit,
+    due: List<Reminder>,
+    onTaken: (Reminder) -> Unit,
+    onSnooze: (Reminder) -> Unit,
+    fullScreenOn: Boolean,
+    onOpenFullScreenSettings: () -> Unit,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -194,8 +200,35 @@ fun ListScreen(
                     )
                 }
             }
+            if (!fullScreenOn) {
+                item {
+                    Banner(
+                        text = "Allow full-screen reminders so the alarm pops up on your lock screen. Tap to allow.",
+                        onClick = onOpenFullScreenSettings,
+                    )
+                }
+            }
             if (error != null) {
                 item { Banner(text = "Can't reach the cloud: $error", onClick = null) }
+            }
+            if (due.isNotEmpty()) {
+                item {
+                    Text(
+                        "Due now",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                items(due, key = { "due-" + it.key }) { r ->
+                    DueReminderCard(r = r, onTaken = { onTaken(r) }, onSnooze = { onSnooze(r) })
+                }
+                item {
+                    Text(
+                        "My medicines",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
             when {
                 loading && medicines.isEmpty() -> item {

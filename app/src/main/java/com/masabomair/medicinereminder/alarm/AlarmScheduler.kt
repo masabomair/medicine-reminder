@@ -24,7 +24,8 @@ data class Reminder(
     val dosage: String,
     val note: String,
 ) {
-    val notificationId: Int get() = (medId + time).hashCode()
+    val key: String get() = "$medId|$time"
+    val notificationId: Int get() = key.hashCode()
 
     fun putInto(intent: Intent): Intent = intent
         .putExtra(EXTRA_MED_ID, medId)
@@ -75,6 +76,7 @@ object AlarmScheduler {
         load(context).forEach { cancel(context, it) }
         reminders.forEach { schedule(context, it) }
         store(context, reminders)
+        PendingReminders.retainOnly(context, reminders.map { it.key }.toSet())
     }
 
     fun rescheduleAll(context: Context) {
