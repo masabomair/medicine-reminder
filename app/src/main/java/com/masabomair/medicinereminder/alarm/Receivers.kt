@@ -1,0 +1,42 @@
+package com.masabomair.medicinereminder.alarm
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+/** Fires at reminder time: shows the notification and sets tomorrow's alarm. */
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val r = Reminder.fromIntent(intent) ?: return
+        val isSnooze = intent.getBooleanExtra(EXTRA_SNOOZE, false)
+        // Ignore alarms for medicines that were deleted or switched off meanwhile.
+        if (!AlarmScheduler.isStillScheduled(context, r)) return
+        Notifier.show(context, r)
+        if (!isSnooze) AlarmScheduler.schedule(context, r)
+    }
+
+    companion object {
+        const val EXTRA_SNOOZE = "snooze"
+    }
+}
+
+/** Handles the Taken / Snooze buttons on the notification. */
+class ActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val r = Reminder.fromIntent(intent) ?: return
+        Notifier.dismiss(context, r)
+        if (intent.action == ACTION_SNOOZE) AlarmScheduler.snooze(context, r)
+    }
+
+    companion object {
+        const val ACTION_TAKEN = "com.masabomair.medicinereminder.TAKEN"
+        const val ACTION_SNOOZE = "com.masabomair.medicinereminder.SNOOZE"
+    }
+}
+
+/** Alarms are cleared on reboot / app update / clock change, so set them again. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        AlarmScheduler.rescheduleAll(context)
+    }
+}
