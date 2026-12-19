@@ -23,6 +23,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
+import com.masabomair.medicinereminder.data.HistoryEntry
+import com.masabomair.medicinereminder.data.HistoryLog
 import com.masabomair.medicinereminder.alarm.AlarmScheduler
 import com.masabomair.medicinereminder.data.Medicine
 import com.masabomair.medicinereminder.data.MedicineRepository
@@ -49,6 +52,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Editor state lives here so it survives screen rotation. */
     var editorOpen by mutableStateOf(false); private set
     var editing by mutableStateOf<Medicine?>(null); private set
+
+    // ---- History screen state
+    var historyOpen by mutableStateOf(false); private set
+    var historyFilter by mutableStateOf<String?>(null)
+    var history by mutableStateOf<List<HistoryEntry>>(emptyList()); private set
+    var historyLoading by mutableStateOf(false); private set
+    var historyError by mutableStateOf<String?>(null); private set
+    private var historyListener: ListenerRegistration? = null
 
     private var listener: ListenerRegistration? = null
     private val authListener = FirebaseAuth.AuthStateListener { auth ->
@@ -83,6 +94,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         loading = true
+        HistoryLog.flush(getApplication())
         listener = MedicineRepository.collection(u.uid).addSnapshotListener { snap, e ->
             if (e != null) {
                 error = e.message
@@ -145,6 +157,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 CredentialManager.create(activity).clearCredentialState(ClearCredentialStateRequest())
             }
         }
+    }
+
+    fun openHistory(medId: String?) {
+        val uid = user?.uid ?: return
+        historyFilter = medId
+        historyOpen = true
+        editorOpen = false
+        editing = null
+        HistoryLog.flush(getApplication())
+        historyListener?.remove()
+        historyLoading = true
+        historyListener = HistoryLog.collection(uid)
+            .orderBy("at", Query.Direction.DESCENDING)
+            .limit(1000)
+            .addSnapshotListener { snap, e ->
+                historyLoading = false
+                if (e != null) {
+                    historyError = e.message
+                    return@addSnapshotListener
+                }
+                historyError = null
+                history = snap?.documents?.map(HistoryEntry::fromDoc) ?: emptyList()
+            }
+    }
+
+    fun closeHistory() {
+        historyOpen = false
+        historyListener?.remove()
+        historyListener = null
     }
 
     fun openEditor(medicine: Medicine?) {
@@ -253,6 +294,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         listener?.remove()
+        historyListener?.remove()
         if (firebaseReady) FirebaseAuth.getInstance().removeAuthStateListener(authListener)
     }
 }

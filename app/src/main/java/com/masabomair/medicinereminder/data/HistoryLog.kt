@@ -1,0 +1,120 @@
+package com.masabomair.medicinereminder.data
+
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import com.masabomair.medicinereminder.alarm.AlarmScheduler
+import com.masabomair.medicinereminder.alarm.Reminder
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+/** One thing that happened to a dose: taken, snoozed or missed. */
+data class HistoryEntry(
+    val id: String,
+    val medId: String,
+    val name: String,
+    val dosage: String,
+    /** Reminder time of day, "HH:mm". */
+    val scheduledTime: String,
+    /** Day the dose was due, "yyyy-MM-dd". */
+    val date: String,
+    val action: String,
+    /** When it happened, epoch millis. */
+    val at: Long,
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "medId" to medId, "name" to name, "dosage" to dosage,
+        "scheduledTime" to scheduledTime, "date" to date,
+        "action" to action, "at" to at,
+    )
+
+    fun toJson(): JSONObject = JSONObject(toMap()).put("id", id)
+
+    companion object {
+        fun fromJson(o: JSONObject) = HistoryEntry(
+            o.getString("id"), o.optString("medId"), o.optString("name"),
+            o.optString("dosage"), o.optString("scheduledTime"), o.optString("date"),
+            o.optString("action"), o.optLong("at"),
+        )
+
+        fun fromDoc(d: DocumentSnapshot) = HistoryEntry(
+            id = d.id,
+            medId = d.getString("medId") ?: "",
+            name = d.getString("name") ?: "",
+            dosage = d.getString("dosage") ?: "",
+            scheduledTime = d.getString("scheduledTime") ?: "",
+            date = d.getString("date") ?: "",
+            action = d.getString("action") ?: "",
+            at = d.getLong("at") ?: 0L,
+        )
+    }
+}
+
+/**
+ * Saves dose history to Firestore at users/{uid}/history/{id}.
+ * Entries go to a small on-phone outbox first, so nothing is lost if the
+ * phone is offline or the app is closed before the upload finishes.
+ */
+object HistoryLog {
+    const val TAKEN = "taken"
+    const val SNOOZED = "snoozed"
+    const val MISSED = "missed"
+
+    private const val PREFS = "history_outbox"
+    private const val KEY = "items"
+
+    fun collection(uid: String) = FirebaseFirestore.getInstance()
+        .collection("users").document(uid).collection("history")
+
+    fun record(context: Context, r: Reminder, action: String) {
+        if (r.medId == AlarmScheduler.TEST_ID) return
+        val now = System.currentTimeMillis()
+        val due = if (r.firedAt > 0) r.firedAt else now
+        val entry = HistoryEntry(
+            id = UUID.randomUUID().toString(),
+            medId = r.medId,
+            name = r.name,
+            dosage = r.dosage,
+            scheduledTime = r.time,
+            date = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+            action = action,
+            at = if (action == MISSED) due else now,
+        )
+        synchronized(this) { save(context, load(context) + entry) }
+        flush(context)
+    }
+
+    /** Upload anything waiting in the outbox. Safe to call often. */
+    fun flush(context: Context) {
+        if (FirebaseApp.getApps(context).isEmpty()) return
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val app = context.applicationContext
+        load(app).forEach { entry ->
+            collection(uid).document(entry.id).set(entry.toMap())
+                .addOnSuccessListener {
+                    synchronized(this) { save(app, load(app).filterNot { it.id == entry.id }) }
+                }
+        }
+    }
+
+    private fun load(context: Context): List<HistoryEntry> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { HistoryEntry.fromJson(arr.getJSONObject(it)) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun save(context: Context, list: List<HistoryEntry>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, arr.toString()).commit()
+    }
+}

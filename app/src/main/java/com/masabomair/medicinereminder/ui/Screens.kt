@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -151,6 +152,7 @@ fun ListScreen(
     onSnooze: (Reminder) -> Unit,
     fullScreenOn: Boolean,
     onOpenFullScreenSettings: () -> Unit,
+    onHistory: () -> Unit,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -160,12 +162,22 @@ fun ListScreen(
             TopAppBar(
                 title = { Text("My Medicines") },
                 actions = {
-                    TextButton(onClick = onTest) { Text("Test alarm") }
+                    IconButton(onClick = onHistory) {
+                        Icon(Icons.Filled.DateRange, contentDescription = "History")
+                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "More")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("History") },
+                                onClick = { menuOpen = false; onHistory() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Test alarm") },
+                                onClick = { menuOpen = false; onTest() },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Check for updates") },
                                 onClick = { menuOpen = false; onCheckUpdates() },
@@ -340,6 +352,7 @@ fun EditScreen(
     onSave: (Medicine) -> Unit,
     onDelete: (Medicine) -> Unit,
     onBack: () -> Unit,
+    onHistory: (Medicine) -> Unit,
 ) {
     val isNew = medicine == null
     var name by rememberSaveable { mutableStateOf(medicine?.name ?: "") }
@@ -453,6 +466,14 @@ fun EditScreen(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text("Save")
+            }
+            if (medicine != null) {
+                OutlinedButton(
+                    onClick = { onHistory(medicine) },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text("View history")
+                }
             }
         }
     }

@@ -42,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.masabomair.medicinereminder.ui.EditScreen
+import com.masabomair.medicinereminder.ui.HistoryScreen
 import com.masabomair.medicinereminder.ui.ListScreen
 import com.masabomair.medicinereminder.ui.MedTheme
 import com.masabomair.medicinereminder.ui.SetupNeededScreen
@@ -88,13 +89,24 @@ private fun App(vm: MainViewModel = viewModel()) {
     }
     val due = rememberDueReminders()
 
-    if (vm.editorOpen) {
+    if (vm.historyOpen) {
+        BackHandler { vm.closeHistory() }
+        HistoryScreen(
+            entries = vm.history,
+            loading = vm.historyLoading,
+            error = vm.historyError,
+            filterMedId = vm.historyFilter,
+            onFilter = { vm.historyFilter = it },
+            onBack = { vm.closeHistory() },
+        )
+    } else if (vm.editorOpen) {
         BackHandler { vm.closeEditor() }
         EditScreen(
             medicine = vm.editing,
             onSave = { vm.save(it); vm.closeEditor() },
             onDelete = { vm.delete(it); vm.closeEditor() },
             onBack = { vm.closeEditor() },
+            onHistory = { vm.openHistory(it.id) },
         )
     } else {
         ListScreen(
@@ -128,6 +140,7 @@ private fun App(vm: MainViewModel = viewModel()) {
             onTaken = { ReminderActions.taken(activity, it) },
             onSnooze = { ReminderActions.snooze(activity, it) },
             fullScreenOn = fullScreenOn,
+            onHistory = { vm.openHistory(null) },
             onOpenFullScreenSettings = {
                 if (Build.VERSION.SDK_INT >= 34) {
                     activity.startActivity(

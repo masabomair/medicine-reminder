@@ -23,6 +23,8 @@ data class Reminder(
     val name: String,
     val dosage: String,
     val note: String,
+    /** When this reminder rang (epoch millis); 0 if unknown. */
+    val firedAt: Long = 0L,
 ) {
     val key: String get() = "$medId|$time"
     val notificationId: Int get() = key.hashCode()
@@ -36,7 +38,7 @@ data class Reminder(
 
     fun toJson(): JSONObject = JSONObject()
         .put("medId", medId).put("time", time).put("name", name)
-        .put("dosage", dosage).put("note", note)
+        .put("dosage", dosage).put("note", note).put("firedAt", firedAt)
 
     companion object {
         private const val EXTRA_MED_ID = "medId"
@@ -58,7 +60,7 @@ data class Reminder(
 
         fun fromJson(o: JSONObject) = Reminder(
             o.getString("medId"), o.getString("time"), o.optString("name"),
-            o.optString("dosage"), o.optString("note"),
+            o.optString("dosage"), o.optString("note"), o.optLong("firedAt", 0L),
         )
     }
 }
