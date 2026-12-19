@@ -10,9 +10,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val r = Reminder.fromIntent(intent) ?: return
         val isSnooze = intent.getBooleanExtra(EXTRA_SNOOZE, false)
         // Ignore alarms for medicines that were deleted or switched off meanwhile.
-        if (!AlarmScheduler.isStillScheduled(context, r)) return
+        val isTest = r.medId == AlarmScheduler.TEST_ID
+        if (!isTest && !AlarmScheduler.isStillScheduled(context, r)) return
         Notifier.show(context, r)
-        if (!isSnooze) AlarmScheduler.schedule(context, r)
+        if (!isSnooze && !isTest) AlarmScheduler.schedule(context, r)
     }
 
     companion object {

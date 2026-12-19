@@ -26,6 +26,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -139,14 +142,35 @@ fun ListScreen(
     onEdit: (Medicine) -> Unit,
     onToggle: (Medicine, Boolean) -> Unit,
     onSignOut: () -> Unit,
+    versionLabel: String,
+    onTest: () -> Unit,
+    onCheckUpdates: () -> Unit,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("My Medicines") },
-                actions = { TextButton(onClick = { confirmSignOut = true }) { Text("Sign out") } },
+                actions = {
+                    TextButton(onClick = onTest) { Text("Test alarm") }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Check for updates") },
+                                onClick = { menuOpen = false; onCheckUpdates() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sign out") },
+                                onClick = { menuOpen = false; confirmSignOut = true },
+                            )
+                        }
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -192,16 +216,17 @@ fun ListScreen(
                     MedicineCard(med, onClick = { onEdit(med) }, onToggle = { onToggle(med, it) })
                 }
             }
-            if (userLabel.isNotBlank()) {
-                item {
-                    Text(
-                        "Signed in as $userLabel",
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            item {
+                Text(
+                    listOf(
+                        if (userLabel.isNotBlank()) "Signed in as $userLabel" else "",
+                        versionLabel,
+                    ).filter { it.isNotBlank() }.joinToString("\n"),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

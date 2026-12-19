@@ -63,6 +63,7 @@ data class Reminder(
 }
 
 object AlarmScheduler {
+    const val TEST_ID = "__test__"
     private const val PREFS = "alarms"
     private const val KEY = "reminders"
 
@@ -95,6 +96,12 @@ object AlarmScheduler {
     fun snooze(context: Context, r: Reminder) {
         val at = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
         setAlarm(context, at, pendingIntent(context, r, snooze = true))
+    }
+
+    /** Rings a sample reminder a few seconds from now so the user can hear it. */
+    fun scheduleTest(context: Context, seconds: Int = 5) {
+        val r = Reminder(TEST_ID, "test", "Test medicine", "1 tablet (this is a test)", "")
+        setAlarm(context, System.currentTimeMillis() + seconds * 1000L, pendingIntent(context, r, snooze = false))
     }
 
     private fun cancel(context: Context, r: Reminder) {

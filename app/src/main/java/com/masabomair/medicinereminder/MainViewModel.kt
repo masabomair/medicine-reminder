@@ -2,6 +2,9 @@ package com.masabomair.medicinereminder
 
 import android.app.Activity
 import android.app.Application
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,7 +26,11 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.masabomair.medicinereminder.alarm.AlarmScheduler
 import com.masabomair.medicinereminder.data.Medicine
 import com.masabomair.medicinereminder.data.MedicineRepository
+import com.masabomair.medicinereminder.update.AppRelease
+import com.masabomair.medicinereminder.update.Updater
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlinx.coroutines.tasks.await
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -52,7 +59,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- In-app update state
+    var update by mutableStateOf<AppRelease?>(null); private set
+    var updateDialog by mutableStateOf(false); private set
+    var updateProgress by mutableStateOf<Float?>(null); private set
+    var updateFile by mutableStateOf<File?>(null); private set
+    var updateMessage by mutableStateOf<String?>(null); private set
+
     init {
+        checkForUpdate(manual = false)
         if (firebaseReady) {
             user = FirebaseAuth.getInstance().currentUser
             listen(user)
@@ -150,6 +165,90 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(medicine: Medicine) {
         val uid = user?.uid ?: return
         MedicineRepository.delete(uid, medicine.id)
+    }
+
+    fun checkForUpdate(manual: Boolean) {
+        viewModelScope.launch {
+            val result = runCatching { Updater.check() }
+            val release = result.getOrNull()
+            when {
+                release != null -> {
+                    update = release
+                    updateMessage = null
+                    updateDialog = true
+                }
+                manual && result.isFailure -> {
+                    updateMessage = "Couldn't check for updates. Check your internet and try again."
+                    updateDialog = true
+                }
+                manual -> {
+                    updateMessage = "You have the latest version (${Updater.currentVersion})."
+                    updateDialog = true
+                }
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val release = update ?: return
+        val app = getApplication<Application>()
+        val dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return
+        val file = File(dir, "update.apk")
+        file.delete()
+        val dm = app.getSystemService(DownloadManager::class.java)
+        val id = dm.enqueue(
+            DownloadManager.Request(Uri.parse(release.apkUrl))
+                .setTitle("Medicine Reminder ${release.version}")
+                .setMimeType(Updater.APK_MIME)
+                .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, "update.apk")
+        )
+        updateMessage = null
+        updateProgress = 0f
+        viewModelScope.launch {
+            while (true) {
+                delay(400)
+                var status = -1
+                var done = 0L
+                var total = -1L
+                dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                    if (c.moveToFirst()) {
+                        status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    }
+                }
+                when (status) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        updateProgress = null
+                        updateFile = file
+                        return@launch
+                    }
+                    DownloadManager.STATUS_FAILED, -1 -> {
+                        updateProgress = null
+                        updateMessage = "Download failed. Please try again."
+                        return@launch
+                    }
+                    else -> if (total > 0) updateProgress = done.toFloat() / total
+                }
+            }
+        }
+    }
+
+    fun installUpdate(activity: Activity) {
+        val file = updateFile ?: return
+        if (!Updater.install(activity, file)) {
+            updateMessage = "Turn on \"Allow from this source\" for Medicine Reminder, " +
+                "then come back and tap Install again."
+        }
+    }
+
+    fun closeUpdateDialog() {
+        updateDialog = false
+        if (update == null) updateMessage = null
+    }
+
+    fun testReminder() {
+        AlarmScheduler.scheduleTest(getApplication())
     }
 
     override fun onCleared() {

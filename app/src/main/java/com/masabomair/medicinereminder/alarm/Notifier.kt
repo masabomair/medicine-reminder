@@ -2,12 +2,15 @@ package com.masabomair.medicinereminder.alarm
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -16,16 +19,33 @@ import com.masabomair.medicinereminder.MainActivity
 import com.masabomair.medicinereminder.R
 
 object Notifier {
-    private const val CHANNEL_ID = "medicine_reminders"
+    // Channel sound can't change after creation, so the alarm-sound channel has a new id.
+    private const val CHANNEL_ID = "medicine_alarm"
+    private const val OLD_CHANNEL_ID = "medicine_reminders"
 
     fun createChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID)
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+
+        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val channel = NotificationChannel(
-            CHANNEL_ID, "Medicine reminders", NotificationManager.IMPORTANCE_HIGH,
+            CHANNEL_ID, "Medicine alarms", NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Reminds you when it is time to take a medicine"
+            description = "Rings with your alarm sound when it is time to take a medicine"
+            setSound(
+                sound,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
             enableVibration(true)
+            vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        nm.createNotificationChannel(channel)
     }
 
     @SuppressLint("MissingPermission")
@@ -50,15 +70,18 @@ object Notifier {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pill)
-            .setContentTitle("Time for ${r.name}")
+            .setContentTitle("💊 Time for ${r.name}")
             .setContentText(details.ifBlank { "Tap Taken when you've had it" })
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(open)
             .addAction(0, "Taken", taken)
             .addAction(0, "Snooze $SNOOZE_MINUTES min", snooze)
             .build()
+        // Keep ringing until Taken / Snooze / swipe, or the notification shade is opened.
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
 
         NotificationManagerCompat.from(context).notify(id, notification)
     }
