@@ -150,7 +150,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut(activity: Activity) {
-        AlarmScheduler.cancelAll(getApplication())
+        val app = getApplication<Application>()
+        AlarmScheduler.cancelAll(app)
+        com.masabomair.medicinereminder.alarm.PendingReminders.clearAll(app)
+        user?.uid?.let { uid ->
+            // Try one last upload, then forget this account's leftovers on the phone.
+            HistoryLog.flush(app)
+            HistoryLog.clearFor(app, uid)
+        }
+        closeHistory()
+        history = emptyList()
         FirebaseAuth.getInstance().signOut()
         viewModelScope.launch {
             runCatching {

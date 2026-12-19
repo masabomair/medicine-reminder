@@ -44,6 +44,12 @@ object PendingReminders {
         save(context, all(context).filterNot { it.key == r.key })
     }
 
+    /** Called on sign-out: forget every unanswered reminder on this phone. */
+    fun clearAll(context: Context) {
+        all(context).forEach { Notifier.dismiss(context, it) }
+        save(context, emptyList())
+    }
+
     /** Drop due reminders for medicines that were deleted or switched off. */
     fun retainOnly(context: Context, keys: Set<String>) {
         val current = all(context)

@@ -26,6 +26,8 @@ data class HistoryEntry(
     val action: String,
     /** When it happened, epoch millis. */
     val at: Long,
+    /** Account the entry belongs to; only uploaded to that account. */
+    val uid: String = "",
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "medId" to medId, "name" to name, "dosage" to dosage,
@@ -33,13 +35,13 @@ data class HistoryEntry(
         "action" to action, "at" to at,
     )
 
-    fun toJson(): JSONObject = JSONObject(toMap()).put("id", id)
+    fun toJson(): JSONObject = JSONObject(toMap()).put("id", id).put("uid", uid)
 
     companion object {
         fun fromJson(o: JSONObject) = HistoryEntry(
             o.getString("id"), o.optString("medId"), o.optString("name"),
             o.optString("dosage"), o.optString("scheduledTime"), o.optString("date"),
-            o.optString("action"), o.optLong("at"),
+            o.optString("action"), o.optLong("at"), o.optString("uid"),
         )
 
         fun fromDoc(d: DocumentSnapshot) = HistoryEntry(
@@ -73,6 +75,9 @@ object HistoryLog {
 
     fun record(context: Context, r: Reminder, action: String) {
         if (r.medId == AlarmScheduler.TEST_ID) return
+        if (FirebaseApp.getApps(context).isEmpty()) return
+        // Reminders only exist while someone is signed in; record for that account.
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val now = System.currentTimeMillis()
         val due = if (r.firedAt > 0) r.firedAt else now
         val entry = HistoryEntry(
@@ -84,6 +89,7 @@ object HistoryLog {
             date = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate().toString(),
             action = action,
             at = if (action == MISSED) due else now,
+            uid = uid,
         )
         synchronized(this) { save(context, load(context) + entry) }
         flush(context)
@@ -94,12 +100,18 @@ object HistoryLog {
         if (FirebaseApp.getApps(context).isEmpty()) return
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val app = context.applicationContext
-        load(app).forEach { entry ->
+        // Never upload one person's entries into another person's account.
+        load(app).filter { it.uid == uid }.forEach { entry ->
             collection(uid).document(entry.id).set(entry.toMap())
                 .addOnSuccessListener {
                     synchronized(this) { save(app, load(app).filterNot { it.id == entry.id }) }
                 }
         }
+    }
+
+    /** Called on sign-out: drop anything not yet uploaded for that account. */
+    fun clearFor(context: Context, uid: String) {
+        synchronized(this) { save(context, load(context).filterNot { it.uid == uid }) }
     }
 
     private fun load(context: Context): List<HistoryEntry> {
