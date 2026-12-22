@@ -40,7 +40,7 @@ class AlarmActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MedTheme {
-                val due = rememberDueReminders()
+                val due = rememberDueReminders().filterNot { it.missed }
                 // Nothing left to answer: close the popup.
                 LaunchedEffect(due.isEmpty()) {
                     if (due.isEmpty()) finish()

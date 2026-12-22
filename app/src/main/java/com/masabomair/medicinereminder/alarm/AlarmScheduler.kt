@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.masabomair.medicinereminder.data.HistoryLog
 import com.masabomair.medicinereminder.data.Medicine
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +26,8 @@ data class Reminder(
     val note: String,
     /** When this reminder rang (epoch millis); 0 if unknown. */
     val firedAt: Long = 0L,
+    /** True once the dose was recorded as missed. It can still be marked as taken. */
+    val missed: Boolean = false,
 ) {
     val key: String get() = "$medId|$time"
     val notificationId: Int get() = key.hashCode()
@@ -38,7 +41,7 @@ data class Reminder(
 
     fun toJson(): JSONObject = JSONObject()
         .put("medId", medId).put("time", time).put("name", name)
-        .put("dosage", dosage).put("note", note).put("firedAt", firedAt)
+        .put("dosage", dosage).put("note", note).put("firedAt", firedAt).put("missed", missed)
 
     companion object {
         private const val EXTRA_MED_ID = "medId"
@@ -61,6 +64,7 @@ data class Reminder(
         fun fromJson(o: JSONObject) = Reminder(
             o.getString("medId"), o.getString("time"), o.optString("name"),
             o.optString("dosage"), o.optString("note"), o.optLong("firedAt", 0L),
+            o.optBoolean("missed", false),
         )
     }
 }
@@ -75,19 +79,73 @@ object AlarmScheduler {
         val reminders = medicines
             .filter { it.enabled }
             .flatMap { m -> m.times.distinct().map { Reminder(m.id, it, m.name, m.dosage, m.note) } }
+        checkMissed(context) // settle doses of the old list before replacing it
         load(context).forEach { cancel(context, it) }
         reminders.forEach { schedule(context, it) }
         store(context, reminders)
-        PendingReminders.retainOnly(context, reminders.map { it.key }.toSet())
+        val keys = reminders.map { it.key }.toSet()
+        PendingReminders.retainOnly(context, keys)
+        DoseLedger.retainOnly(context, keys)
+        checkMissed(context) // start tracking new reminders
     }
 
     fun rescheduleAll(context: Context) {
-        load(context).forEach { schedule(context, it) }
+        val now = System.currentTimeMillis()
+        load(context).forEach {
+            schedule(context, it)
+            // A snoozed alarm is also lost on reboot.
+            val snoozedUntil = DoseLedger.snoozedUntil(context, it)
+            if (snoozedUntil > now) setAlarm(context, snoozedUntil, pendingIntent(context, it, snooze = true))
+        }
+        checkMissed(context)
     }
+
+    /**
+     * Record every dose that ran out of time as missed, and set an alarm for the
+     * moment the current unanswered dose would become missed.
+     */
+    fun checkMissed(context: Context) {
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        load(context).forEach { r ->
+            var accounted = DoseLedger.accountedUntil(context, r)
+            if (accounted == null) {
+                // First time we see this reminder: count from now, or from a dose already waiting.
+                val waiting = PendingReminders.find(context, r)?.firedAt ?: 0L
+                accounted = if (waiting > 0) DoseRules.lastDue(r.time, waiting, zone) - 1 else now
+                DoseLedger.setAccounted(context, r, accounted)
+            }
+            val result = DoseRules.check(
+                r.time, accounted, DoseLedger.snoozedUntil(context, r), now, zone,
+            )
+            result.missed.forEach { due ->
+                HistoryLog.record(context, r.copy(firedAt = due), HistoryLog.MISSED)
+            }
+            result.missed.lastOrNull()?.let { due ->
+                DoseLedger.setAccounted(context, r, due)
+                if (result.openDeadline == null) {
+                    val missed = r.copy(firedAt = due, missed = true)
+                    PendingReminders.put(context, missed)
+                    Notifier.showMissed(context, missed)
+                }
+            }
+            result.openDeadline?.let { setAlarm(context, it + 1000L, missedCheckIntent(context, r)) }
+        }
+        HistoryLog.flush(context)
+    }
+
+    private fun missedCheckIntent(context: Context, r: Reminder): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, MissedCheckReceiver::class.java)
+                .setData(Uri.parse("medrem://missed/${Uri.encode(r.medId)}/${Uri.encode(r.time)}")),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     fun cancelAll(context: Context) {
         load(context).forEach { cancel(context, it) }
         store(context, emptyList())
+        DoseLedger.retainOnly(context, emptySet())
     }
 
     fun isStillScheduled(context: Context, r: Reminder): Boolean =
@@ -99,7 +157,9 @@ object AlarmScheduler {
 
     fun snooze(context: Context, r: Reminder) {
         val at = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
+        DoseLedger.setSnoozed(context, r, at)
         setAlarm(context, at, pendingIntent(context, r, snooze = true))
+        checkMissed(context)
     }
 
     /** Rings a sample reminder a few seconds from now so the user can hear it. */
@@ -117,8 +177,8 @@ object AlarmScheduler {
         val t = runCatching { LocalTime.parse(time) }.getOrDefault(LocalTime.of(8, 0))
         val zone = ZoneId.systemDefault()
         var at = LocalDateTime.of(LocalDate.now(), t).atZone(zone)
-        // Skip to tomorrow if the time has passed (or is about to fire right now).
-        if (at.toInstant().toEpochMilli() <= System.currentTimeMillis() + 30_000L) {
+        // Skip to tomorrow only if the time has passed.
+        if (at.toInstant().toEpochMilli() <= System.currentTimeMillis()) {
             at = at.plusDays(1)
         }
         return at.toInstant().toEpochMilli()

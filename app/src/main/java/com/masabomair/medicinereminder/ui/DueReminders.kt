@@ -65,7 +65,7 @@ fun DueReminderCard(
         ) {
             val timeLabel = if (r.medId == AlarmScheduler.TEST_ID) "Test" else displayTime(r.time)
             Text(
-                "Due · $timeLabel",
+                if (r.missed) "Missed · $timeLabel" else "Due · $timeLabel",
                 style = MaterialTheme.typography.labelLarge,
             )
             Text(
@@ -88,8 +88,10 @@ fun DueReminderCard(
                 Button(onClick = onTaken, modifier = Modifier.weight(1f).height(h)) {
                     Text("Taken")
                 }
-                OutlinedButton(onClick = onSnooze, modifier = Modifier.weight(1f).height(h)) {
-                    Text("Snooze $SNOOZE_MINUTES min")
+                if (!r.missed) {
+                    OutlinedButton(onClick = onSnooze, modifier = Modifier.weight(1f).height(h)) {
+                        Text("Snooze $SNOOZE_MINUTES min")
+                    }
                 }
             }
         }

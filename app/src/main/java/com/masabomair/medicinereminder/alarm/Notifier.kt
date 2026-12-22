@@ -16,16 +16,22 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.masabomair.medicinereminder.AlarmActivity
+import com.masabomair.medicinereminder.MainActivity
 import com.masabomair.medicinereminder.R
 
 object Notifier {
     // Channel sound can't change after creation, so the alarm-sound channel has a new id.
     private const val CHANNEL_ID = "medicine_alarm"
+    private const val MISSED_CHANNEL_ID = "medicine_missed"
     private const val OLD_CHANNEL_ID = "medicine_reminders"
 
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel(OLD_CHANNEL_ID)
+        nm.createNotificationChannel(
+            NotificationChannel(MISSED_CHANNEL_ID, "Missed medicines", NotificationManager.IMPORTANCE_LOW)
+                .apply { description = "Silent note when a medicine was recorded as missed" }
+        )
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
 
         val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -87,6 +93,33 @@ object Notifier {
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
 
         NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
+    /** Replaces the ringing alarm with a silent "Missed" note. */
+    @SuppressLint("MissingPermission")
+    fun showMissed(context: Context, r: Reminder) {
+        dismiss(context, r)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) return
+        createChannel(context)
+        val open = PendingIntent.getActivity(
+            context, r.notificationId,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, MISSED_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_pill)
+            .setContentTitle("Missed: ${r.name}")
+            .setContentText("If you did take it, tap Taken.")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, "Taken", actionIntent(context, r, ActionReceiver.ACTION_TAKEN))
+            .build()
+        NotificationManagerCompat.from(context).notify(r.notificationId, notification)
     }
 
     fun dismiss(context: Context, r: Reminder) {

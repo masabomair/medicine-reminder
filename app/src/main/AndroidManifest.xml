@@ -46,6 +46,9 @@
             android:name=".alarm.AlarmReceiver"
             android:exported="false" />
         <receiver
+            android:name=".alarm.MissedCheckReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".alarm.ActionReceiver"
             android:exported="false" />
         <receiver

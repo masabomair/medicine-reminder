@@ -6,6 +6,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.masabomair.medicinereminder.alarm.AlarmScheduler
+import com.masabomair.medicinereminder.alarm.DoseRules
+import com.masabomair.medicinereminder.alarm.Notifier
+import com.masabomair.medicinereminder.alarm.PendingReminders
 import com.masabomair.medicinereminder.alarm.Reminder
 import org.json.JSONArray
 import org.json.JSONObject
@@ -79,19 +82,23 @@ object HistoryLog {
         // Reminders only exist while someone is signed in; record for that account.
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val now = System.currentTimeMillis()
-        val due = if (r.firedAt > 0) r.firedAt else now
+        val zone = ZoneId.systemDefault()
+        val due = DoseRules.lastDue(r.time, if (r.firedAt > 0) r.firedAt else now, zone)
+        val date = Instant.ofEpochMilli(due).atZone(zone).toLocalDate().toString()
         val entry = HistoryEntry(
-            id = UUID.randomUUID().toString(),
+            // Taken and Missed share one id per dose, so a late "Taken" replaces "Missed".
+            id = if (action == SNOOZED) UUID.randomUUID().toString()
+            else "${r.medId}_${date}_${r.time.replace(":", "")}",
             medId = r.medId,
             name = r.name,
             dosage = r.dosage,
             scheduledTime = r.time,
-            date = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate().toString(),
+            date = date,
             action = action,
             at = if (action == MISSED) due else now,
             uid = uid,
         )
-        synchronized(this) { save(context, load(context) + entry) }
+        synchronized(this) { save(context, load(context).filterNot { it.id == entry.id } + entry) }
         flush(context)
     }
 
@@ -102,11 +109,32 @@ object HistoryLog {
         val app = context.applicationContext
         // Never upload one person's entries into another person's account.
         load(app).filter { it.uid == uid }.forEach { entry ->
-            collection(uid).document(entry.id).set(entry.toMap())
-                .addOnSuccessListener {
-                    synchronized(this) { save(app, load(app).filterNot { it.id == entry.id }) }
+            val doc = collection(uid).document(entry.id)
+            if (entry.action == MISSED) {
+                // Never overwrite an answer, e.g. "Taken" tapped on another phone.
+                FirebaseFirestore.getInstance().runTransaction { tx ->
+                    val existing = tx.get(doc)
+                    if (!existing.exists()) tx.set(doc, entry.toMap())
+                    existing.getString("action") == TAKEN
+                }.addOnSuccessListener { alreadyTaken ->
+                    uploaded(app, entry)
+                    if (alreadyTaken) {
+                        PendingReminders.all(app)
+                            .filter { it.missed && it.firedAt == entry.at && it.medId == entry.medId }
+                            .forEach {
+                                Notifier.dismiss(app, it)
+                                PendingReminders.remove(app, it)
+                            }
+                    }
                 }
+            } else {
+                doc.set(entry.toMap()).addOnSuccessListener { uploaded(app, entry) }
+            }
         }
+    }
+
+    private fun uploaded(context: Context, entry: HistoryEntry) {
+        synchronized(this) { save(context, load(context).filterNot { it == entry }) }
     }
 
     /** Called on sign-out: drop anything not yet uploaded for that account. */

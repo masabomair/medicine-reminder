@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.masabomair.medicinereminder.update.Updater
+import com.masabomair.medicinereminder.alarm.AlarmScheduler
 import com.masabomair.medicinereminder.alarm.ReminderActions
 import com.masabomair.medicinereminder.ui.rememberDueReminders
 import android.app.NotificationManager
@@ -86,6 +87,7 @@ private fun App(vm: MainViewModel = viewModel()) {
         notificationsOn = NotificationManagerCompat.from(activity).areNotificationsEnabled()
         fullScreenOn = Build.VERSION.SDK_INT < 34 ||
             activity.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        AlarmScheduler.checkMissed(activity)
     }
     val due = rememberDueReminders()
 

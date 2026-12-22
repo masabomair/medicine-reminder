@@ -12,6 +12,8 @@ class AlarmReceiver : BroadcastReceiver() {
         // Ignore alarms for medicines that were deleted or switched off meanwhile.
         val isTest = r.medId == AlarmScheduler.TEST_ID
         if (!isTest && !AlarmScheduler.isStillScheduled(context, r)) return
+        // Settles earlier doses first and plans the missed check for this one.
+        AlarmScheduler.checkMissed(context)
         PendingReminders.add(context, r)
         Notifier.show(context, r)
         if (!isSnooze && !isTest) AlarmScheduler.schedule(context, r)
@@ -19,6 +21,13 @@ class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_SNOOZE = "snooze"
+    }
+}
+
+/** Runs when an unanswered dose has run out of time. */
+class MissedCheckReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        AlarmScheduler.checkMissed(context)
     }
 }
 

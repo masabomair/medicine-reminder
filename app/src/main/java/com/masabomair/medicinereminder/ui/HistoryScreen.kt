@@ -166,7 +166,7 @@ fun HistoryScreen(
                 }
                 shown.isEmpty() -> item {
                     Text(
-                        "No history yet.\nEach time you tap Taken or Snooze on a reminder, it's saved here.",
+                        "No history yet.\nTaken, snoozed and missed doses are saved here.",
                         modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

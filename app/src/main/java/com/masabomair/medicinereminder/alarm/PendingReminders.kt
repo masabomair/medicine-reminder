@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.masabomair.medicinereminder.data.HistoryLog
 import org.json.JSONArray
+import java.time.ZoneId
 
 /**
  * Reminders that have rung but were not answered yet (no Taken / Snooze).
@@ -12,7 +13,6 @@ import org.json.JSONArray
 object PendingReminders {
     private const val PREFS = "pending"
     private const val KEY = "items"
-    private const val MISSED_AFTER_MS = 3 * 60 * 60 * 1000L
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -26,16 +26,12 @@ object PendingReminders {
     }
 
     fun add(context: Context, r: Reminder) {
-        val now = System.currentTimeMillis()
-        val existing = all(context).find { it.key == r.key }
-        val firedAt = if (existing != null && existing.firedAt > 0 && now - existing.firedAt < MISSED_AFTER_MS) {
-            existing.firedAt // still the same dose (e.g. it rang again)
-        } else {
-            // The previous dose at this time was never answered: it was missed.
-            if (existing != null) HistoryLog.record(context, existing, HistoryLog.MISSED)
-            now
-        }
-        save(context, all(context).filterNot { it.key == r.key } + r.copy(firedAt = firedAt))
+        put(context, r.copy(firedAt = System.currentTimeMillis(), missed = false))
+    }
+
+    /** Store [r] as it is, replacing an older dose of the same reminder. */
+    fun put(context: Context, r: Reminder) {
+        save(context, all(context).filterNot { it.key == r.key } + r)
     }
 
     fun find(context: Context, r: Reminder): Reminder? = all(context).find { it.key == r.key }
@@ -67,7 +63,14 @@ object PendingReminders {
 /** What Taken / Snooze do, wherever they are tapped (notification, popup, app). */
 object ReminderActions {
     fun taken(context: Context, r: Reminder) {
-        HistoryLog.record(context, PendingReminders.find(context, r) ?: r, HistoryLog.TAKEN)
+        val dose = PendingReminders.find(context, r) ?: r
+        HistoryLog.record(context, dose, HistoryLog.TAKEN)
+        if (r.medId != AlarmScheduler.TEST_ID) {
+            val reference = if (dose.firedAt > 0) dose.firedAt else System.currentTimeMillis()
+            val due = DoseRules.lastDue(r.time, reference, ZoneId.systemDefault())
+            val before = DoseLedger.accountedUntil(context, r) ?: 0L
+            DoseLedger.setAccounted(context, r, maxOf(before, due))
+        }
         clear(context, r)
     }
 
