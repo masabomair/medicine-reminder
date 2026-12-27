@@ -16,7 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 
-/** One thing that happened to a dose: taken, snoozed or missed. */
+/** One thing that happened to a dose: taken, snoozed, skipped or missed. */
 data class HistoryEntry(
     val id: String,
     val medId: String,
@@ -69,6 +69,7 @@ object HistoryLog {
     const val TAKEN = "taken"
     const val SNOOZED = "snoozed"
     const val MISSED = "missed"
+    const val SKIPPED = "skipped"
 
     private const val PREFS = "history_outbox"
     private const val KEY = "items"
@@ -86,7 +87,7 @@ object HistoryLog {
         val due = DoseRules.lastDue(r.time, if (r.firedAt > 0) r.firedAt else now, zone)
         val date = Instant.ofEpochMilli(due).atZone(zone).toLocalDate().toString()
         val entry = HistoryEntry(
-            // Taken and Missed share one id per dose, so a late "Taken" replaces "Missed".
+            // Taken, Skipped and Missed share one id per dose, so a late answer replaces "Missed".
             id = if (action == SNOOZED) UUID.randomUUID().toString()
             else "${r.medId}_${date}_${r.time.replace(":", "")}",
             medId = r.medId,
@@ -115,10 +116,10 @@ object HistoryLog {
                 FirebaseFirestore.getInstance().runTransaction { tx ->
                     val existing = tx.get(doc)
                     if (!existing.exists()) tx.set(doc, entry.toMap())
-                    existing.getString("action") == TAKEN
-                }.addOnSuccessListener { alreadyTaken ->
+                    existing.getString("action") in listOf(TAKEN, SKIPPED)
+                }.addOnSuccessListener { alreadyAnswered ->
                     uploaded(app, entry)
-                    if (alreadyTaken) {
+                    if (alreadyAnswered) {
                         PendingReminders.all(app)
                             .filter { it.missed && it.firedAt == entry.at && it.medId == entry.medId }
                             .forEach {

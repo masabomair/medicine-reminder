@@ -141,6 +141,7 @@ private fun App(vm: MainViewModel = viewModel()) {
             due = due,
             onTaken = { ReminderActions.taken(activity, it) },
             onSnooze = { ReminderActions.snooze(activity, it) },
+            onSkip = { ReminderActions.skip(activity, it) },
             fullScreenOn = fullScreenOn,
             onHistory = { vm.openHistory(null) },
             onOpenFullScreenSettings = {

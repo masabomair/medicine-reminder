@@ -69,6 +69,7 @@ class AlarmActivity : ComponentActivity() {
                                 large = true,
                                 onTaken = { ReminderActions.taken(this@AlarmActivity, r) },
                                 onSnooze = { ReminderActions.snooze(this@AlarmActivity, r) },
+                                onSkip = { ReminderActions.skip(this@AlarmActivity, r) },
                             )
                         }
                         item {

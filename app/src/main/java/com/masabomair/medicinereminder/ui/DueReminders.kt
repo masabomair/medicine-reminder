@@ -13,6 +13,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ fun DueReminderCard(
     r: Reminder,
     onTaken: () -> Unit,
     onSnooze: () -> Unit,
+    onSkip: () -> Unit,
     large: Boolean = false,
 ) {
     Card(
@@ -93,6 +95,9 @@ fun DueReminderCard(
                         Text("Snooze $SNOOZE_MINUTES min")
                     }
                 }
+            }
+            TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text("Skip this dose", color = MaterialTheme.colorScheme.onTertiaryContainer)
             }
         }
     }

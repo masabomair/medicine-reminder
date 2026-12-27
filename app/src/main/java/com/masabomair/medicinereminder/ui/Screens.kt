@@ -150,6 +150,7 @@ fun ListScreen(
     due: List<Reminder>,
     onTaken: (Reminder) -> Unit,
     onSnooze: (Reminder) -> Unit,
+    onSkip: (Reminder) -> Unit,
     fullScreenOn: Boolean,
     onOpenFullScreenSettings: () -> Unit,
     onHistory: () -> Unit,
@@ -232,7 +233,12 @@ fun ListScreen(
                     )
                 }
                 items(due, key = { "due-" + it.key }) { r ->
-                    DueReminderCard(r = r, onTaken = { onTaken(r) }, onSnooze = { onSnooze(r) })
+                    DueReminderCard(
+                        r = r,
+                        onTaken = { onTaken(r) },
+                        onSnooze = { onSnooze(r) },
+                        onSkip = { onSkip(r) },
+                    )
                 }
                 item {
                     Text(

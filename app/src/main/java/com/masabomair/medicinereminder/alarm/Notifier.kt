@@ -88,8 +88,9 @@ object Notifier {
             .setFullScreenIntent(open, true)
             .addAction(0, "Taken", taken)
             .addAction(0, "Snooze $SNOOZE_MINUTES min", snooze)
+            .addAction(0, "Skip", actionIntent(context, r, ActionReceiver.ACTION_SKIP))
             .build()
-        // Keep ringing until Taken / Snooze / swipe, or the notification shade is opened.
+        // Keep ringing until Taken / Snooze / Skip / swipe, or the notification shade is opened.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
 
         NotificationManagerCompat.from(context).notify(id, notification)
@@ -118,6 +119,7 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(open)
             .addAction(0, "Taken", actionIntent(context, r, ActionReceiver.ACTION_TAKEN))
+            .addAction(0, "Skip", actionIntent(context, r, ActionReceiver.ACTION_SKIP))
             .build()
         NotificationManagerCompat.from(context).notify(r.notificationId, notification)
     }

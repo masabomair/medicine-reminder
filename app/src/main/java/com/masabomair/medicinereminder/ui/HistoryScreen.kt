@@ -79,11 +79,13 @@ fun HistoryScreen(
         .sortedBy { it.second.lowercase() }
     val shown = if (filterMedId == null) entries else entries.filter { it.medId == filterMedId }
 
-    // Last 30 days summary (snoozes don't count; a snoozed dose ends as taken or missed).
+    // Last 30 days summary (snoozes don't count; a snoozed dose ends as taken, skipped or missed).
     val since = LocalDate.now().minusDays(30).toString()
     val recent = shown.filter { it.date >= since }
     val taken = recent.count { it.action == HistoryLog.TAKEN }
     val missed = recent.count { it.action == HistoryLog.MISSED }
+    val skipped = recent.count { it.action == HistoryLog.SKIPPED }
+    val total = taken + missed + skipped
     val onTime = recent.count { it.action == HistoryLog.TAKEN && (minutesLate(it) ?: 0) <= 30 }
 
     Scaffold(
@@ -114,11 +116,12 @@ fun HistoryScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Stat(
-                                if (taken + missed == 0) "–" else "${taken * 100 / (taken + missed)}%",
+                                if (total == 0) "–" else "${taken * 100 / total}%",
                                 "taken",
                             )
                             Stat("$onTime", "on time")
                             Stat("$missed", "missed")
+                            Stat("$skipped", "skipped")
                         }
                     }
                 }
@@ -166,7 +169,7 @@ fun HistoryScreen(
                 }
                 shown.isEmpty() -> item {
                     Text(
-                        "No history yet.\nTaken, snoozed and missed doses are saved here.",
+                        "No history yet.\nTaken, snoozed, skipped and missed doses are saved here.",
                         modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -208,6 +211,7 @@ private fun HistoryRow(e: HistoryEntry) {
         } else {
             "Taken" to Color(0xFF2E7D32)
         }
+        HistoryLog.SKIPPED -> "Skipped" to MaterialTheme.colorScheme.onSurfaceVariant
         HistoryLog.SNOOZED -> "Snoozed" to MaterialTheme.colorScheme.onSurfaceVariant
         HistoryLog.MISSED -> "Missed" to MaterialTheme.colorScheme.error
         else -> e.action to MaterialTheme.colorScheme.onSurfaceVariant

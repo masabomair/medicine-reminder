@@ -60,11 +60,16 @@ object PendingReminders {
     }
 }
 
-/** What Taken / Snooze do, wherever they are tapped (notification, popup, app). */
+/** What Taken / Skip / Snooze do, wherever they are tapped (notification, popup, app). */
 object ReminderActions {
-    fun taken(context: Context, r: Reminder) {
+    fun taken(context: Context, r: Reminder) = answer(context, r, HistoryLog.TAKEN)
+
+    /** The user chose not to take this dose, so it is neither taken nor missed. */
+    fun skip(context: Context, r: Reminder) = answer(context, r, HistoryLog.SKIPPED)
+
+    private fun answer(context: Context, r: Reminder, action: String) {
         val dose = PendingReminders.find(context, r) ?: r
-        HistoryLog.record(context, dose, HistoryLog.TAKEN)
+        HistoryLog.record(context, dose, action)
         if (r.medId != AlarmScheduler.TEST_ID) {
             val reference = if (dose.firedAt > 0) dose.firedAt else System.currentTimeMillis()
             val due = DoseRules.lastDue(r.time, reference, ZoneId.systemDefault())

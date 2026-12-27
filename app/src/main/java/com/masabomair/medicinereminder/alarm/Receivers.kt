@@ -31,20 +31,21 @@ class MissedCheckReceiver : BroadcastReceiver() {
     }
 }
 
-/** Handles the Taken / Snooze buttons on the notification. */
+/** Handles the Taken / Snooze / Skip buttons on the notification. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = Reminder.fromIntent(intent) ?: return
-        if (intent.action == ACTION_SNOOZE) {
-            ReminderActions.snooze(context, r)
-        } else {
-            ReminderActions.taken(context, r)
+        when (intent.action) {
+            ACTION_TAKEN -> ReminderActions.taken(context, r)
+            ACTION_SNOOZE -> ReminderActions.snooze(context, r)
+            ACTION_SKIP -> ReminderActions.skip(context, r)
         }
     }
 
     companion object {
         const val ACTION_TAKEN = "com.masabomair.medicinereminder.TAKEN"
         const val ACTION_SNOOZE = "com.masabomair.medicinereminder.SNOOZE"
+        const val ACTION_SKIP = "com.masabomair.medicinereminder.SKIP"
     }
 }
 
