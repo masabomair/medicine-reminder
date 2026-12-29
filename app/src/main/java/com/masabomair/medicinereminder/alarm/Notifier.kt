@@ -87,8 +87,9 @@ object Notifier {
             .setContentIntent(open)
             .setFullScreenIntent(open, true)
             .addAction(0, "Taken", taken)
-            .addAction(0, "Snooze $SNOOZE_MINUTES min", snooze)
+            // Short labels, so all three fit in the pop-up on narrow phones.
             .addAction(0, "Skip", actionIntent(context, r, ActionReceiver.ACTION_SKIP))
+            .addAction(0, "Snooze", snooze)
             .build()
         // Keep ringing until Taken / Snooze / Skip / swipe, or the notification shade is opened.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT

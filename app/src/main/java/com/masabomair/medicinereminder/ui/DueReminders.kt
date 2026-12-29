@@ -13,7 +13,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -96,8 +95,11 @@ fun DueReminderCard(
                     }
                 }
             }
-            TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("Skip this dose", color = MaterialTheme.colorScheme.onTertiaryContainer)
+            OutlinedButton(
+                onClick = onSkip,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(if (large) 56.dp else 48.dp),
+            ) {
+                Text("Skip this dose")
             }
         }
     }
